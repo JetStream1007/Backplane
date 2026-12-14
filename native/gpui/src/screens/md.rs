@@ -96,7 +96,8 @@ pub fn linkify_scoped(text: &str, allow_relative: bool) -> Vec<Span> {
         let mut word = &rest[..end];
         while word.ends_with(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']')) { word = &word[..word.len() - 1]; }
         let min = if kind == 1 { if rest.starts_with("backplane://") { 13 } else { 9 } } else { 3 };
-        if word.len() < min || (kind == 2 && !word[1..].contains(|c: char| c.is_alphanumeric())) { let ch = rest.chars().next().unwrap(); plain.push(ch); i += ch.len_utf8(); continue; }
+        let tail = word.chars().next().map_or("", |c| &word[c.len_utf8()..]);
+        if word.len() < min || (kind == 2 && !tail.contains(|c: char| c.is_alphanumeric())) { let ch = rest.chars().next().unwrap(); plain.push(ch); i += ch.len_utf8(); continue; }
         flush(&mut plain, &mut out);
         out.push(Span { text: word.to_string(), style: Style { link: Some(Link { href: word.to_string(), file: kind == 2 }), ..Style::default() } });
         i += word.len();
@@ -615,6 +616,12 @@ mod link_tests {
         assert!(links("x.rs main.c version 1.2 .kicad_pcb").is_empty(), "{:?}", links("x.rs main.c version 1.2 .kicad_pcb"));
     }
     #[test] fn the_spans_keep_every_character() { let t = "a https://x.io/p, b /tmp/q é"; assert_eq!(linkify(t).iter().map(|s| s.text.as_str()).collect::<String>(), t); }
+    #[test] fn a_design_word_that_starts_with_a_non_ascii_letter_does_not_panic() {
+        let t = "보드: C:/Users/user/Documents/설계 자료/board/main.kicad_pcb 작업";
+        assert_eq!(links(t), vec![("자료/board/main.kicad_pcb".to_string(), true)]);
+        assert_eq!(linkify(t).iter().map(|s| s.text.as_str()).collect::<String>(), t);
+        for t in ["設計.kicad_sch", "é/x.step", "자.kicad_pcb", "😀/a.stl"] { assert_eq!(linkify(t).iter().map(|s| s.text.as_str()).collect::<String>(), t, "{t}"); }
+    }
     #[test] fn user_segments_put_a_pill_in_the_place_of_each_reference_word() {
         let j = |v: serde_json::Value| RefChip::of(&v).unwrap();
         let ok = j(serde_json::json!({"word": "$review", "kind": "skill", "name": "pk:review", "state": "ok", "desc": "Reviews a board.", "path": "/s/review/SKILL.md"}));
